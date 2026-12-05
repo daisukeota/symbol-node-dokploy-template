@@ -25,6 +25,10 @@ services:
         sed -i -e '/^strictVrfPublicKeyCheck[[:space:]]*=/d' \
           -e '/^vrfGammaSubgroupCheck[[:space:]]*=/d' "$$config"
         sed -i "/^\[fork_heights\]$/a strictVrfPublicKeyCheck = $$strict\\nvrfGammaSubgroupCheck = $$gamma" "$$config"
+        sed -i 's/^enableVoting[[:space:]]*=.*/enableVoting = false/' \
+          /app/dest_userconfig/resources/config-finalization.properties
+        sed -i '/^roles[[:space:]]*=/s/,Voting//I' \
+          /app/dest_userconfig/resources/config-node.properties
     volumes:
       - symbol_startup:/app/dest_startup
       - symbol_userconfig:/app/dest_userconfig
@@ -81,14 +85,20 @@ services:
       - /bin/bash
       - -ec
       - |
-        if [ ! -e /chain-data/.voting-state-preserved ]; then
-          if [ -d /previous-data/voting ]; then
-            cp -a /previous-data/voting /chain-data/
-          fi
-          if [ -f /previous-data/voting_status.dat ]; then
-            cp -a /previous-data/voting_status.dat /chain-data/
-          fi
-          touch /chain-data/.voting-state-preserved
+        if [ ! -e /chain-data/.voting-state-parked ]; then
+          # Keep the previous voting state offline until the chain has caught up.
+          umask 077
+          mkdir -p /chain-data/suspended-voting
+          for entry in voting voting_status.dat; do
+            if [ -e "/chain-data/$$entry" ]; then
+              mv -n "/chain-data/$$entry" /chain-data/suspended-voting/
+            elif [ -e "/previous-data/$$entry" ] &&
+                 [ ! -e "/chain-data/suspended-voting/$$entry" ]; then
+              cp -a "/previous-data/$$entry" /chain-data/suspended-voting/
+            fi
+            test ! -e "/chain-data/$$entry"
+          done
+          touch /chain-data/.voting-state-parked
         fi
         echo "Waiting for db connection..."
         until mongosh --eval "db.runCommand({ping:1})" --quiet; do

@@ -32,6 +32,7 @@ services:
       - "3000:3000"  # Dokployのドメイン(Traefik)からのAPIアクセスをここで受付
       - "7900:7900"  # 外部ノード（Peer）からのP2P通信をここで受付
     restart: always
+    stop_grace_period: 2m
     networks:
       - dokploy-network  # ドメインがここに紐付くため、Dokployの自動注入と100%調和します
     healthcheck:
@@ -73,7 +74,7 @@ services:
         # 👈 【追加】ここから下の4行でSymbol専用のテーブル構造とインデックスを適用します
         echo "Applying Symbol DB schemas and indexes..."
         if [ -f /mongo/mongoDbPrepare.js ]; then
-          mongosh "mongodb://db:27017/catapult" < /mongo/mongoDbPrepare.js
+          mongosh "mongodb://db:27017/catapult" < /mongo/mongoDbPrepare.js || exit 1
           echo "Symbol DB preparation completed successfully."
         else
           echo "ERROR: /mongo/mongoDbPrepare.js not found!"
@@ -83,7 +84,7 @@ services:
 
   # 4. Symbol Broker
   broker:
-    image: symbolplatform/symbol-server:gcc-1.0.3.9
+    image: symbolplatform/symbol-server:gcc-1.0.3.11
     user: root
     depends_on:
       initializer:
@@ -100,10 +101,11 @@ services:
     command: /bin/bash -c "echo '127.0.0.1 db' >> /etc/hosts && umask 077 && mkdir -p /data/startup && touch /data/startup/datadir-initialized && rm -f /data/*.lock && exec /bin/bash /startup/startBroker.sh /userconfig"
     restart: always
     stop_signal: SIGINT
+    stop_grace_period: 90s
 
   # 5. Symbol ノード本体 (Peerサーバー)
   node:
-    image: symbolplatform/symbol-server:gcc-1.0.3.9
+    image: symbolplatform/symbol-server:gcc-1.0.3.11
     user: root
     depends_on:
       initializer:
@@ -120,6 +122,7 @@ services:
     command: /bin/bash -c "echo '127.0.0.1 db' >> /etc/hosts && umask 077 && mkdir -p /data/startup && touch /data/startup/mongo-initialized && rm -f /data/*.lock && exec /bin/bash /startup/startServer.sh /userconfig"
     restart: always
     stop_signal: SIGINT
+    stop_grace_period: 90s
 
   # 6. REST ゲートウェイ (API公開エンジン)
   rest-gateway:

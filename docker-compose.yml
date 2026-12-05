@@ -109,7 +109,8 @@ services:
         # 👈 【追加】ここから下の4行でSymbol専用のテーブル構造とインデックスを適用します
         echo "Applying Symbol DB schemas and indexes..."
         if [ -f /mongo/mongoDbPrepare.js ]; then
-          mongosh "mongodb://db:27017/catapult" --file /mongo/mongoDbPrepare.js
+          cd /mongo
+          mongosh "mongodb://db:27017/catapult" --file mongoDbPrepare.js
           echo "Symbol DB preparation completed successfully."
         else
           echo "ERROR: /mongo/mongoDbPrepare.js not found!"
